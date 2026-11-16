@@ -8,8 +8,10 @@ import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
 const authFetch = globalThis.fetch;
 const authEmit = Server.prototype.emit;
 const controlPath = "/__sentriq_fixture__/timekeeping";
+const dispatchRpcPath = "/rest/v1/rpc/read_dispatch_timekeeping";
 const tables = new Set(["sites", "assignments", "work_sessions"]);
 const scenarios = new Set(["none", "one", "two", "load_error"]);
+const dispatchScenarios = new Set(["mixed", "empty", "load_error"]);
 const geoModes = new Set([
   "inside",
   "outside",
@@ -40,6 +42,7 @@ const siteTemplates = [
 ];
 
 let scenario = "two";
+let dispatch = "empty";
 let geoMode = "inside";
 let geoSite = 0;
 let geoDelayMs = 300;
@@ -156,6 +159,106 @@ async function verifiedIdentity(request, url) {
   identities.set(identity.id, identity);
   provision(identity);
   return identity;
+}
+
+// Fixed Toronto spring-forward day: 05:00Z to 04:00Z, not a 24-hour window.
+const dispatchClock = {
+  server_now: "2026-03-08T16:00:00.000Z",
+  day_start_at: "2026-03-08T05:00:00.000Z",
+  day_end_at: "2026-03-09T04:00:00.000Z",
+};
+
+const dispatchRows = [
+  ["000021", "Overnight", 1, "2026-03-07T22:00:00.000Z", null, false, null],
+  ["000022", "Arrival", 0, "2026-03-08T10:00:00.000Z", null, true, null],
+  [
+    "000023",
+    "Completed",
+    0,
+    "2026-03-08T06:00:00.000Z",
+    "2026-03-08T07:30:00.000Z",
+    true,
+    false,
+  ],
+  [
+    "000024",
+    "Boundary",
+    1,
+    "2026-03-08T03:30:00.000Z",
+    "2026-03-08T05:00:00.000Z",
+    null,
+    null,
+  ],
+  [
+    "000025",
+    "Historical",
+    0,
+    "2026-03-08T01:00:00.000Z",
+    "2026-03-08T04:59:59.999Z",
+    true,
+    true,
+  ],
+].map(
+  ([badge, lastName, siteIndex, checkIn, checkOut, withinIn, withinOut]) => ({
+    id: randomUUID(),
+    badge_number: badge,
+    first_name: "Demo",
+    last_name: lastName,
+    site_name: siteIndex === 0 ? siteTemplates[0].name : "Demo archived site",
+    check_in_at: checkIn,
+    check_out_at: checkOut,
+    check_in_within_radius: withinIn,
+    check_out_within_radius: withinOut,
+  }),
+);
+
+async function readDispatchFixture(request, url) {
+  if (request.method !== "POST") {
+    return failure("405", "The fixture dispatch RPC requires POST.", 405);
+  }
+  const identity = await verifiedIdentity(request, url);
+  if (!identity?.isActive || identity.role !== "supervisor") {
+    return failure("42501", "Fixture dispatch requires an active supervisor.");
+  }
+  const body = await request.text();
+  if (body) {
+    try {
+      const input = JSON.parse(body);
+      if (
+        !input ||
+        typeof input !== "object" ||
+        Array.isArray(input) ||
+        Object.keys(input).length
+      ) {
+        return failure(
+          "PGRST202",
+          "The fixture dispatch RPC takes no arguments.",
+          400,
+        );
+      }
+    } catch {
+      return failure("PGRST102", "Malformed fixture RPC request.", 400);
+    }
+  }
+  if (dispatch === "load_error") {
+    return failure("XX000", "Fixture dispatch query is unavailable.", 500);
+  }
+  const sessions =
+    dispatch === "mixed"
+      ? dispatchRows
+          .filter(
+            (row) =>
+              row.check_out_at === null ||
+              (row.check_in_at < dispatchClock.day_end_at &&
+                row.check_out_at >= dispatchClock.day_start_at),
+          )
+          .sort(
+            (a, b) =>
+              b.check_in_at.localeCompare(a.check_in_at) ||
+              b.id.localeCompare(a.id),
+          )
+      : [];
+  return json({ ...dispatchClock, sessions });
 }
 
 function readableRows(table, identity) {
@@ -405,6 +508,15 @@ async function closeWorkSession(request, url, identity) {
 globalThis.fetch = async function timekeepingFetch(input, init) {
   const rawUrl = input instanceof Request ? input.url : String(input);
   const url = new URL(rawUrl);
+  if (
+    url.hostname.endsWith(".supabase.co") &&
+    url.pathname === dispatchRpcPath
+  ) {
+    const request = new Request(input, init);
+    const key = `${request.method} rpc/read_dispatch_timekeeping`;
+    calls.requests[key] = (calls.requests[key] ?? 0) + 1;
+    return readDispatchFixture(request, url);
+  }
   const table = url.pathname.match(/^\/rest\/v1\/([^/]+)$/u)?.[1];
   if (!url.hostname.endsWith(".supabase.co") || !tables.has(table)) {
     return authFetch(input, init);
@@ -455,6 +567,7 @@ function snapshot() {
   return structuredClone({
     fixture: "sentriq-timekeeping",
     scenario,
+    dispatch,
     sites: siteRows,
     assignments: assignmentRows,
     workSessions: sessionRows,
@@ -499,6 +612,7 @@ function respond(response, status, value) {
 function applyControl(input) {
   const allowed = [
     "scenario",
+    "dispatch",
     "geoMode",
     "geoSite",
     "geoDelayMs",
@@ -513,6 +627,7 @@ function applyControl(input) {
     Array.isArray(input) ||
     Object.keys(input).some((key) => !allowed.includes(key)) ||
     (input.scenario !== undefined && !scenarios.has(input.scenario)) ||
+    (input.dispatch !== undefined && !dispatchScenarios.has(input.dispatch)) ||
     (input.geoMode !== undefined && !geoModes.has(input.geoMode)) ||
     (input.geoSite !== undefined && ![0, 1].includes(input.geoSite)) ||
     (input.geoDelayMs !== undefined &&
@@ -533,6 +648,7 @@ function applyControl(input) {
   }
   if (input.reset) {
     scenario = "two";
+    dispatch = "empty";
     geoMode = "inside";
     geoSite = 0;
     geoDelayMs = 300;
@@ -540,6 +656,7 @@ function applyControl(input) {
     race = null;
   }
   if (input.scenario !== undefined) scenario = input.scenario;
+  if (input.dispatch !== undefined) dispatch = input.dispatch;
   if (input.geoMode !== undefined) geoMode = input.geoMode;
   if (input.geoSite !== undefined) geoSite = input.geoSite;
   if (input.geoDelayMs !== undefined) geoDelayMs = input.geoDelayMs;

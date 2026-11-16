@@ -103,3 +103,20 @@ ordering, limiting, projection, single and maybe-single queries. It enforces
 ownership, active assignments/sites for check-in, a single open shift, conditional
 checkout and immutable closed rows. Only work-session inserts and checkout
 updates are accepted; other fixture-table mutations fail closed.
+
+## Dispatch smoke test
+
+With the same isolated production server running on port 3101, run:
+
+```sh
+node tests/timekeeping/dispatch-http.mjs
+```
+
+The runner verifies supervisor access through the real login form, denied access
+for other roles, open and completed shifts, an inactive site label, midnight and
+daylight-saving boundaries, and distinct empty and error states. It changes only
+the simulated dispatch response, then restores it. No pointage or GPS is written.
+
+For a manual demo, POST `{"dispatch":"mixed"}` to the control endpoint described
+above and sign in with `000002` and the same public fixture password. The snapshot
+uses a fixed Quebec date to keep the day-boundary examples reproducible.

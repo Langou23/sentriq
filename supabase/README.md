@@ -130,6 +130,27 @@ uniquement sur un projet de test jetable après les quatre migrations. Comme les
 autres suites RLS, elles se terminent par `rollback;`. Leur réussite en PostgreSQL
 isolé ne confirme pas l'application de cette migration au projet hébergé.
 
+### Tableau dispatch en lecture seule
+
+Après les quatre migrations précédentes, exécuter une seule fois
+[`migrations/20261116012705_read_dispatch_timekeeping.sql`](migrations/20261116012705_read_dispatch_timekeeping.sql)
+dans **SQL Editor → New query** avec le rôle `postgres`, de `begin;` à `commit;`.
+Cette migration installe `read_dispatch_timekeeping()`, appelée par `/dispatch`.
+
+La fonction exige un profil actif de rôle `supervisor`. Elle renvoie en une seule
+lecture les sessions ouvertes et les sessions terminées qui recoupent la journée
+en cours dans le fuseau `America/Toronto`. Les deux bornes suivent les minuits
+locaux, y compris lorsque la journée dure 23 ou 25 heures. La fonction renvoie le
+nom du site, même inactif, le matricule et le nom de l'agent, les heures et les
+indicateurs de périmètre. Elle ne transmet aucune coordonnée GPS et ne change
+aucun droit de lecture ou d'écriture des tables.
+
+Les 20 vérifications supplémentaires sont dans
+[`tests/dispatch_timekeeping_rls.sql`](tests/dispatch_timekeeping_rls.sql). Les
+exécuter après les cinq migrations sur une base de test jetable sans sessions de
+pointage, jamais sur les données opérationnelles. Elles annulent leurs fixtures
+par `rollback;`.
+
 ### Sites de démonstration pour l'agent 100001
 
 Après les trois migrations, exécuter manuellement
@@ -274,6 +295,25 @@ The 47 additional checks are in
 against a disposable test project after all four migrations. Like the other RLS
 suites, they end with `rollback;`. Passing in isolated PostgreSQL does not confirm
 that this migration has been applied to the hosted project.
+
+### Read-only dispatch board
+
+After the four earlier migrations, run
+[`migrations/20261116012705_read_dispatch_timekeeping.sql`](migrations/20261116012705_read_dispatch_timekeeping.sql)
+once in **SQL Editor → New query** using the `postgres` role, from `begin;` through
+`commit;`. This migration installs `read_dispatch_timekeeping()` for `/dispatch`.
+
+The function requires an active `supervisor` profile. A single read returns open
+sessions and completed sessions overlapping the current day in `America/Toronto`.
+The limits follow local midnight, including on 23-hour and 25-hour days. The
+function returns the site name, even when inactive, the agent's badge number and
+name, timestamps, and perimeter flags. It returns no GPS coordinates and changes
+no table read or write privileges.
+
+The 20 additional checks are in
+[`tests/dispatch_timekeeping_rls.sql`](tests/dispatch_timekeeping_rls.sql). Run
+them after all five migrations on a disposable test database with no work sessions,
+never on operational data. They remove their fixtures with `rollback;`.
 
 ### Demo sites for agent 100001
 

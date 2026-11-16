@@ -1,9 +1,7 @@
 # Database access checks
 
-Apply all versioned migrations first, including the numeric badge constraint,
-the timekeeping migration, and the open-session site access migration. Then run
-all three SQL scripts as `postgres` against a
-disposable Supabase database. The test runner must be able to insert
+Apply all versioned migrations first, then run the four SQL scripts as `postgres`
+against a disposable Supabase database. The test runner must be able to insert
 test `auth.users` and switch to `anon`, `authenticated`, and `service_role`.
 The script uses PostgreSQL and PL/pgSQL only; it does not require pgTAP or a new
 project dependency.
@@ -14,11 +12,12 @@ With an existing PostgreSQL client and an already configured local connection:
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profiles_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/timekeeping_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/open_session_site_rls.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/dispatch_timekeeping_rls.sql
 ```
 
 Keep the connection value local and never commit or print credentials. For a
 disposable hosted test project, the entire file can also be run in its SQL Editor.
-Run the three files separately; each creates its own temporary helpers and ends
+Run the four files separately; each creates its own temporary helpers and ends
 with a rollback. These scripts test an already applied schema and do not apply
 the migrations themselves.
 
@@ -70,6 +69,13 @@ administrator access is also checked.
 This suite uses UUIDs starting with `20000000-0000-4000-8000-` so it does not
 overlap the other suites. Its fixtures and profile/site status changes are
 rolled back together.
+
+The 20 assertions in `dispatch_timekeeping_rls.sql` require a disposable database
+without existing work sessions. The checks cover supervisor-only access, the
+limited output fields, Toronto local-day bounds under a different database
+session time zone, exact-midnight overlap, stable ordering, empty results, and
+inactive site names without direct table access. Its fixtures use UUIDs starting
+with `30000000-0000-4000-8000-` and roll back with the rest of the script.
 
 All valid badge fixtures use ASCII digit strings. User fixtures use reserved UUIDs
 and `example.invalid` addresses. Existing matching

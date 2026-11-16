@@ -40,9 +40,9 @@ ils sont supprimés en cas de refus, même si la révocation distante échoue.
 
 Un profil actif redirige vers `/agent` (agent), `/dispatch` (supervisor) ou `/admin`
 (admin). Ces pages protégées affichent le nom, le rôle et la déconnexion en
-français et en anglais ; le matricule remplace un nom absent. `/agent` expose
-désormais le pointage du module timekeeping ; dispatch et administration restent
-des pages temporaires.
+français et en anglais ; le matricule remplace un nom absent. `/agent` permet de
+pointer et `/dispatch` affiche les pointages en lecture seule. `/admin` reste une
+page temporaire.
 `SignOutButton` utilise l'action existante et affiche aussi les états d'attente
 et les erreurs dans les deux langues. `signOut` redirige vers `/login`.
 Les actions invalident le cache des layouts et la déconnexion est
@@ -139,8 +139,9 @@ is approved; rejection clears them even if remote revocation fails.
 
 An active profile redirects to `/agent` (agent), `/dispatch` (supervisor), or `/admin`
 (admin). These protected pages display the name, role, and sign-out action in
-French and English; the badge number replaces a missing name. `/agent` now exposes
-the timekeeping module; dispatch and administration remain temporary pages.
+French and English; the badge number replaces a missing name. `/agent` records
+shifts and `/dispatch` displays timekeeping records in read-only mode. `/admin`
+remains a temporary page.
 `SignOutButton` calls the existing action and also displays pending states and
 errors in both languages. `signOut` redirects to `/login`. Actions invalidate
 the layout cache. Sign-out ends only the current session
