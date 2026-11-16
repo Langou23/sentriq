@@ -151,6 +151,35 @@ exécuter après les cinq migrations sur une base de test jetable sans sessions 
 pointage, jamais sur les données opérationnelles. Elles annulent leurs fixtures
 par `rollback;`.
 
+### Rapports d'incident et photos privées
+
+Après les migrations précédentes, ouvrir **SQL Editor → New query** avec le rôle
+`postgres`. Copier intégralement
+[`migrations/20261116020500_create_incident_reports.sql`](migrations/20261116020500_create_incident_reports.sql),
+de `begin;` à `commit;`, puis cliquer sur **Run** une seule fois. Vérifier que
+`incident-photos` apparaît comme bucket privé dans **Storage**.
+
+Un agent actif déclare un incident sur un site actif auquel il est affecté.
+La base attribue l'auteur et rattache la session ouverte au même site si elle
+existe ; sinon la référence est nulle. Le rapport commence au statut `ouvert`.
+L'agent peut lire ses rapports ; un superviseur ou un admin actif peut lire tous
+les rapports et modifier leur statut. Aucun client ne peut supprimer un rapport.
+
+Pour joindre une photo, téléverser d'abord dans le bucket privé avec un chemin
+`<uuid-du-rapport>/<nom-de-fichier>` et `upsert: false`, puis enregistrer
+`report_id` et `storage_path` dans `incident_photos`. Utiliser un nom unique
+commençant par une lettre ASCII ou un chiffre, suivi de lettres ASCII, chiffres,
+points, tirets ou traits de soulignement, jusqu'à 200 caractères au total.
+L'auteur actif peut ajouter et lire ses photos. Les superviseurs et admins
+actifs peuvent les lire. Les clients ne peuvent ni remplacer ni supprimer les
+objets du bucket. La cascade SQL concerne les lignes de métadonnées ; la
+suppression physique éventuelle par un gestionnaire se fait via l'API Storage.
+
+Pour vérifier les politiques, exécuter
+[`tests/incident_reports_rls.sql`](tests/incident_reports_rls.sql) séparément,
+sur un **projet de test jetable** après la migration. Ce script annule toutes
+ses écritures et n'envoie aucun fichier au service Storage.
+
 ### Sites de démonstration pour l'agent 100001
 
 Après les trois migrations, exécuter manuellement
@@ -314,6 +343,34 @@ The 20 additional checks are in
 [`tests/dispatch_timekeeping_rls.sql`](tests/dispatch_timekeeping_rls.sql). Run
 them after all five migrations on a disposable test database with no work sessions,
 never on operational data. They remove their fixtures with `rollback;`.
+
+### Incident reports and private photos
+
+After the earlier migrations, open **SQL Editor → New query** as `postgres`.
+Copy the entire
+[`migrations/20261116020500_create_incident_reports.sql`](migrations/20261116020500_create_incident_reports.sql),
+from `begin;` through `commit;`, and click **Run** once. Verify that
+`incident-photos` appears as a private bucket in **Storage**.
+
+An active agent files an incident for an active site they are assigned to. The
+database sets the author and links their open session at the same site when
+one exists; otherwise the reference is null. The report starts as `ouvert`.
+Agents read their own reports; active supervisors and admins read all reports
+and can update their status. Clients cannot delete reports.
+
+To attach a photo, upload it to the private bucket under
+`<report-uuid>/<file-name>` with `upsert: false`, then insert `report_id` and
+`storage_path` in `incident_photos`. Use a unique name starting with an ASCII
+letter or digit, followed by ASCII letters, digits, dots, hyphens, or underscores,
+up to 200 characters total. Active authors can add and read their own photos.
+Active supervisors and admins can read them. Client roles cannot replace or
+delete objects in this bucket. The SQL cascade covers metadata rows; any physical
+cleanup by an administrator uses the Storage API.
+
+To verify the policies, run
+[`tests/incident_reports_rls.sql`](tests/incident_reports_rls.sql) separately
+on a **disposable test project** after applying the migration. The script rolls
+back its writes and does not upload files to the Storage service.
 
 ### Demo sites for agent 100001
 

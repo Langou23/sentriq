@@ -1,6 +1,6 @@
 # Database access checks
 
-Apply all versioned migrations first, then run the four SQL scripts as `postgres`
+Apply all versioned migrations first, then run the five SQL scripts as `postgres`
 against a disposable Supabase database. The test runner must be able to insert
 test `auth.users` and switch to `anon`, `authenticated`, and `service_role`.
 The script uses PostgreSQL and PL/pgSQL only; it does not require pgTAP or a new
@@ -13,11 +13,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profiles_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/timekeeping_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/open_session_site_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/dispatch_timekeeping_rls.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/incident_reports_rls.sql
 ```
 
 Keep the connection value local and never commit or print credentials. For a
 disposable hosted test project, the entire file can also be run in its SQL Editor.
-Run the four files separately; each creates its own temporary helpers and ends
+Run the five files separately; each creates its own temporary helpers and ends
 with a rollback. These scripts test an already applied schema and do not apply
 the migrations themselves.
 
@@ -77,6 +78,12 @@ session time zone, exact-midnight overlap, stable ordering, empty results, and
 inactive site names without direct table access. Its fixtures use UUIDs starting
 with `30000000-0000-4000-8000-` and roll back with the rest of the script.
 
+`incident_reports_rls.sql` verifies report creation and session attachment, scoped
+reads, status updates restricted to active staff, and immutable content. It also
+checks the private bucket, report folder authorization, photo metadata, and denied
+object replacement/deletion. Storage rows are SQL metadata fixtures only; the
+script never uploads or deletes physical files. Its changes roll back together.
+
 All valid badge fixtures use ASCII digit strings. User fixtures use reserved UUIDs
 and `example.invalid` addresses. Existing matching
 UUIDs fail the test instead of being replaced. Every change is wrapped in one
@@ -86,6 +93,7 @@ if the client keeps that database session open. Never run these fixtures against
 production.
 
 For an embedded PostgreSQL verification harness, the same script works when the
-harness supplies Supabase's `auth.users`, `auth.uid()`, and API roles before applying
-all migrations in order. Such a harness checks PostgreSQL access behavior; it does not verify
-the hosted Supabase project's deployment state.
+harness supplies Supabase's `auth.users`, `auth.uid()`, API roles, and RLS-enabled
+`storage.buckets` and `storage.objects` stubs before applying all migrations in
+order. Such a harness checks PostgreSQL access behavior; it does not verify the
+hosted Supabase project's deployment state or exercise the Storage HTTP API.
