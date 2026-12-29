@@ -195,6 +195,39 @@ contrôles sont dans [`tests/incident_history_rls.sql`](tests/incident_history_r
 à exécuter uniquement sur une base jetable. Cette documentation ne confirme pas
 l'application de la migration au projet hébergé.
 
+### Suivi des incidents par le dispatch
+
+Après les migrations précédentes, ouvrir **SQL Editor → New query**, rôle
+`postgres`. Copier intégralement
+[`migrations/20261229053000_dispatch_incident_followup.sql`](migrations/20261229053000_dispatch_incident_followup.sql),
+de `begin;` à `commit;`, puis cliquer sur **Run** une seule fois. Ne pas réexécuter
+les migrations déjà appliquées. Aucun accès administrateur à la base hébergée
+n'est nécessaire dans l'application.
+
+Les fonctions `read_staff_incident_reports(...)` et
+`read_staff_incident_report(report_id)` exigent un profil actif `supervisor` ou
+`admin`, vérifié à chaque appel. La liste contient tous les agents, triés par date
+d'incident décroissante, avec un filtre facultatif par statut et une pagination
+exclusive de 20 rapports. Les noms, matricules et sites historiques restent
+disponibles même après désactivation. Le quart est étiqueté par son identifiant,
+son début et sa fin lorsque l'auteur et le site correspondent au rapport ; une
+référence incohérente n'expose pas le quart d'un autre agent. Les fonctions ne
+renvoient ni coordonnées GPS, ni clé Storage, ni URL signée.
+
+Le détail ajoute la description, les dates d'audit, l'adresse du site et les
+identifiants des photos avec leurs auteurs et dates. Les photos restent soumises
+aux droits de lecture du bucket privé. Les agents ne peuvent pas appeler ces
+fonctions et conservent leur historique personnel sur `/agent`.
+
+Un trigger impose aussi le cycle client `ouvert → en_cours → resolu → ferme`.
+Un superviseur ou admin actif peut uniquement avancer d'une étape ; le client ne
+peut ni sauter une étape, ni revenir en arrière, ni rouvrir un rapport fermé.
+Les protections existantes du contenu et les interdictions de suppression restent
+en place. Les 60 contrôles supplémentaires sont dans
+[`tests/dispatch_incidents_rls.sql`](tests/dispatch_incidents_rls.sql), pour une base
+jetable sans rapports préexistants. Cette documentation ne confirme pas que la
+migration a été appliquée au projet hébergé.
+
 ### Sites de démonstration pour l'agent 100001
 
 Après les trois migrations, exécuter manuellement
@@ -400,6 +433,36 @@ available without widening `sites` access. Photos expose IDs only, without Stora
 paths or signed URLs. The 15 checks are in
 [`tests/incident_history_rls.sql`](tests/incident_history_rls.sql), for disposable
 databases only. This documentation does not confirm hosted migration application.
+
+### Dispatch incident follow-up
+
+After the earlier migrations, open **SQL Editor → New query** as `postgres`.
+Copy the entire
+[`migrations/20261229053000_dispatch_incident_followup.sql`](migrations/20261229053000_dispatch_incident_followup.sql),
+from `begin;` through `commit;`, and click **Run** once. Do not rerun migrations
+already applied. The application does not need administrative hosted database
+credentials.
+
+`read_staff_incident_reports(...)` and `read_staff_incident_report(report_id)`
+require an active `supervisor` or `admin` profile, checked on every call. The list
+includes all agents, ordered by incident occurrence time descending, with an
+optional status filter and exclusive cursor pagination of 20 reports. Historical
+agent names, badge numbers, and site labels remain available after deactivation.
+The work session is identified by its ID, start, and end only when its author and
+site match the report; inconsistent references never expose another agent's shift.
+Neither reader returns GPS coordinates, Storage keys, or signed bearer URLs.
+
+The detail adds the description, audit timestamps, site address, and photo IDs with
+their uploader and timestamp. Photos retain the private bucket's read rules.
+Agents cannot call these functions and keep their own history on `/agent`.
+
+A trigger also enforces the client lifecycle `ouvert → en_cours → resolu → ferme`.
+Active supervisors and admins may advance exactly one step; clients cannot skip
+steps, move backwards, or reopen closed reports. Existing content protections and
+deletion denials remain in place. The 60 additional checks live in
+[`tests/dispatch_incidents_rls.sql`](tests/dispatch_incidents_rls.sql), for disposable
+databases without existing reports. This documentation does not confirm hosted
+migration application.
 
 ### Demo sites for agent 100001
 

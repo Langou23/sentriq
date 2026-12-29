@@ -1,6 +1,6 @@
 # Database access checks
 
-Apply all versioned migrations first, then run the six SQL scripts as `postgres`
+Apply all versioned migrations first, then run the seven SQL scripts as `postgres`
 against a disposable Supabase database. The test runner must be able to insert
 test `auth.users` and switch to `anon`, `authenticated`, and `service_role`.
 The script uses PostgreSQL and PL/pgSQL only; it does not require pgTAP or a new
@@ -15,11 +15,12 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/open_session_site_rls.
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/dispatch_timekeeping_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/incident_reports_rls.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/incident_history_rls.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/dispatch_incidents_rls.sql
 ```
 
 Keep the connection value local and never commit or print credentials. For a
 disposable hosted test project, the entire file can also be run in its SQL Editor.
-Run the six files separately; each creates its own temporary helpers and ends
+Run the seven files separately; each creates its own temporary helpers and ends
 with a rollback. These scripts test an already applied schema and do not apply
 the migrations themselves.
 
@@ -89,8 +90,17 @@ The 15 assertions in `incident_history_rls.sql` verify the active-agent-only
 history RPC, exclusive cursor pagination across equal timestamps, own reports and
 photo IDs, historical inactive-site labels without direct site access, and denied
 anonymous, privileged API, supervisor, and inactive-agent execution. Its fixtures
-use the `50000000-0000-4000-8000-` UUID namespace and roll back. Together the six
-suites contain 398 assertions (75 + 153 + 47 + 20 + 88 + 15).
+use the `50000000-0000-4000-8000-` UUID namespace and roll back. These six suites
+contain 398 assertions (75 + 153 + 47 + 20 + 88 + 15).
+
+The 60 assertions in `dispatch_incidents_rls.sql` require a disposable database with no existing
+incident reports. It checks both staff readers, role and active-profile denials,
+filtered keyset pagination, historical author/site/uploader labels, safe session
+association, attachment metadata without private keys, detail absence, and the
+one-step client status lifecycle. It also exercises stale expected-status writes,
+closed-report reopening denial, and retained content/deletion protections. Its
+fixtures use the `60000000-0000-4000-8000-` UUID namespace and roll back together.
+All seven suites contain 458 assertions.
 
 All valid badge fixtures use ASCII digit strings. User fixtures use reserved UUIDs
 and `example.invalid` addresses. Existing matching

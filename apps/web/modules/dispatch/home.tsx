@@ -4,10 +4,21 @@ import { Suspense } from "react";
 import { AuthPageLoading } from "@/modules/auth/page-loading";
 import { SignOutButton } from "@/modules/auth/sign-out-button";
 import { getDispatchTimekeeping } from "@/modules/timekeeping/dispatch-server";
+import { getStaffIncidentPage } from "@/modules/incidents/staff-server";
+import { StaffIncidentPanel } from "@/modules/incidents/staff-panel";
+import type { StaffIncidentQuery } from "@/modules/incidents/staff-types";
 import { DispatchView } from "./dispatch-view";
 
-async function DispatchHomeContent() {
-  const { profile, result } = await getDispatchTimekeeping();
+async function DispatchHomeContent({
+  query,
+}: {
+  query: Promise<StaffIncidentQuery>;
+}) {
+  const filters = await query;
+  const [{ profile, result }, incidents] = await Promise.all([
+    getDispatchTimekeeping(),
+    getStaffIncidentPage(filters, "supervisor"),
+  ]);
   const name =
     [profile.firstName?.trim(), profile.lastName?.trim()]
       .filter(Boolean)
@@ -50,6 +61,7 @@ async function DispatchHomeContent() {
           </dl>
         </header>
         <DispatchView result={result} />
+        <StaffIncidentPanel result={incidents} basePath="/dispatch" />
         <footer>
           <SignOutButton />
         </footer>
@@ -58,10 +70,14 @@ async function DispatchHomeContent() {
   );
 }
 
-export function DispatchHome() {
+export function DispatchHome({
+  query = Promise.resolve({}),
+}: {
+  query?: Promise<StaffIncidentQuery>;
+}) {
   return (
     <Suspense fallback={<AuthPageLoading />}>
-      <DispatchHomeContent />
+      <DispatchHomeContent query={query} />
     </Suspense>
   );
 }

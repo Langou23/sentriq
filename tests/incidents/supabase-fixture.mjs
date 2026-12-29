@@ -8,17 +8,39 @@ const inheritedFetch = globalThis.fetch;
 const inheritedEmit = Server.prototype.emit;
 const controlPath = "/__sentriq_fixture__/incidents";
 const ownReportsRpc = "/rest/v1/rpc/read_own_incident_reports";
+const staffReportsRpc = "/rest/v1/rpc/read_staff_incident_reports";
+const staffReportRpc = "/rest/v1/rpc/read_staff_incident_report";
 const bucket = "incident-photos";
-const modes = new Set(["normal", "none", "load_error", "upload_failure"]);
+const modes = new Set([
+  "normal",
+  "none",
+  "load_error",
+  "upload_failure",
+  "staff_demo",
+  "staff_empty",
+]);
 const reportRows = [];
 const photoRows = [];
 const objects = new Map();
 const siteNames = new Map();
+const siteDetails = new Map();
+const people = new Map();
+const staffSessions = new Map();
+let staffDemoSeeded = false;
 let mode = "normal";
 let calls = newCalls();
 
 function newCalls() {
-  return { requests: {}, reports: 0, photos: 0, uploads: 0, imageReads: 0 };
+  return {
+    requests: {},
+    reports: 0,
+    photos: 0,
+    uploads: 0,
+    imageReads: 0,
+    staffReads: 0,
+    staffDetails: 0,
+    statusUpdates: 0,
+  };
 }
 
 function json(data, status = 200) {
@@ -53,6 +75,14 @@ async function identity(request, url) {
   const reply = await inheritedFetch(profileUrl, { headers });
   if (!reply.ok) return null;
   const [profile] = await reply.json();
+  if (profile?.id === user.id) {
+    people.set(user.id, {
+      id: user.id,
+      badge_number: profile.badge_number,
+      first_name: profile.first_name,
+      last_name: profile.last_name,
+    });
+  }
   return profile?.id === user.id && profile.is_active
     ? { id: user.id, role: profile.role, headers }
     : null;
@@ -158,7 +188,14 @@ async function assignedSite(user, url, siteId) {
   const site = await inheritedFetch(siteUrl, { headers: user.headers });
   if (!site.ok) return false;
   const rows = await site.json();
-  for (const row of rows) siteNames.set(row.id, row.name);
+  for (const row of rows) {
+    siteNames.set(row.id, row.name);
+    siteDetails.set(row.id, {
+      id: row.id,
+      name: row.name,
+      address: row.address,
+    });
+  }
   return rows.length > 0;
 }
 
@@ -176,7 +213,14 @@ async function assignmentChoices(request, url, user) {
   const siteReply = await inheritedFetch(sitesUrl, { headers: user.headers });
   if (!siteReply.ok) return siteReply;
   const sites = await siteReply.json();
-  for (const site of sites) siteNames.set(site.id, site.name);
+  for (const site of sites) {
+    siteNames.set(site.id, site.name);
+    siteDetails.set(site.id, {
+      id: site.id,
+      name: site.name,
+      address: site.address,
+    });
+  }
   const rows = assignments.flatMap((row) => {
     const site = sites.find((entry) => entry.id === row.site_id);
     return site
@@ -244,6 +288,188 @@ async function ownReports(request, user) {
         .map((photo) => ({ id: photo.id })),
     })),
     has_more: rows.length > 20,
+  });
+}
+
+function staffPerson(id) {
+  return (
+    people.get(id) ?? {
+      id,
+      badge_number: "000099",
+      first_name: "Demo",
+      last_name: "Agent",
+    }
+  );
+}
+
+function staffSummary(row) {
+  const site = siteDetails.get(row.site_id) ?? {
+    id: row.site_id,
+    name: siteNames.get(row.site_id) ?? "Demo site",
+    address: null,
+  };
+  const candidate = staffSessions.get(row.work_session_id);
+  const session =
+    candidate?.agent_id === row.agent_id && candidate?.site_id === row.site_id
+      ? {
+          id: candidate.id,
+          check_in_at: candidate.check_in_at,
+          check_out_at: candidate.check_out_at,
+        }
+      : null;
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    severity: row.severity,
+    status: row.status,
+    occurred_at: row.occurred_at,
+    created_at: row.created_at,
+    agent: staffPerson(row.agent_id),
+    site: { id: site.id, name: site.name },
+    work_session: session,
+    photo_count: photoRows.filter((photo) => photo.report_id === row.id).length,
+  };
+}
+
+async function staffReports(request, user, detail) {
+  if (request.method !== "POST" || !["supervisor", "admin"].includes(user.role))
+    return failure("42501");
+  if (mode === "load_error") return failure("XX000", 500);
+  const input = await request.json();
+  if (!input || Array.isArray(input)) return failure("22023", 400);
+  if (detail) {
+    calls.staffDetails += 1;
+    if (Object.keys(input).some((key) => key !== "report_id"))
+      return failure("22023", 400);
+    const row = reportRows.find((report) => report.id === input.report_id);
+    if (!row) return json({ report: null });
+    const summary = staffSummary(row);
+    return json({
+      report: {
+        ...summary,
+        description: row.description,
+        updated_at: row.updated_at,
+        site: {
+          ...summary.site,
+          address: siteDetails.get(row.site_id)?.address ?? null,
+        },
+        photos: photoRows
+          .filter((photo) => photo.report_id === row.id)
+          .map((photo) => ({
+            id: photo.id,
+            created_at: photo.created_at,
+            uploaded_by: staffPerson(photo.uploaded_by),
+          })),
+      },
+    });
+  }
+  calls.staffReads += 1;
+  if (
+    Object.keys(input).some(
+      (key) =>
+        !["status_filter", "before_occurred_at", "before_id"].includes(key),
+    ) ||
+    (input.before_occurred_at == null) !== (input.before_id == null) ||
+    (input.status_filter != null &&
+      !["ouvert", "en_cours", "resolu", "ferme"].includes(input.status_filter))
+  )
+    return failure("22023", 400);
+  const rows = (mode === "staff_empty" ? [] : reportRows)
+    .filter(
+      (row) =>
+        (input.status_filter == null || row.status === input.status_filter) &&
+        (input.before_occurred_at == null ||
+          row.occurred_at < input.before_occurred_at ||
+          (row.occurred_at === input.before_occurred_at &&
+            row.id < input.before_id)),
+    )
+    .sort(
+      (a, b) =>
+        b.occurred_at.localeCompare(a.occurred_at) || b.id.localeCompare(a.id),
+    );
+  return json({
+    reports: rows.slice(0, 20).map(staffSummary),
+    has_more: rows.length > 20,
+  });
+}
+
+function seedStaffDemo() {
+  if (staffDemoSeeded) return;
+  staffDemoSeeded = true;
+  const id = (value) =>
+    `70000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
+  const authors = [
+    {
+      id: id(1),
+      badge_number: "000021",
+      first_name: "Demo",
+      last_name: "Aube",
+    },
+    {
+      id: id(2),
+      badge_number: "000022",
+      first_name: "Demo",
+      last_name: "Nuit",
+    },
+  ];
+  for (const person of authors) people.set(person.id, person);
+  const site = {
+    id: id(101),
+    name: "DEMO — Archived fictional site",
+    address: "Fictional Montreal demonstration area",
+  };
+  siteNames.set(site.id, site.name);
+  siteDetails.set(site.id, site);
+  const clock = Date.now() - 1_000;
+  const iso = (offset) => new Date(clock + offset).toISOString();
+  for (const [index, author] of authors.entries()) {
+    const session = {
+      id: id(201 + index),
+      agent_id: author.id,
+      site_id: site.id,
+      check_in_at: iso(-8 * 60 * 60_000),
+      check_out_at: index === 0 ? null : iso(-500),
+    };
+    staffSessions.set(session.id, session);
+  }
+  for (let index = 0; index < 24; index += 1) {
+    const author = authors[index % 2];
+    const session = [...staffSessions.values()].find(
+      (row) => row.agent_id === author.id,
+    );
+    const now = iso(-index * 60_000);
+    reportRows.push({
+      id: id(301 + index),
+      agent_id: author.id,
+      site_id: site.id,
+      work_session_id: index === 2 ? null : session.id,
+      title: `DEMO incident ${String(index + 1).padStart(2, "0")} — fictional report`,
+      description: `Fictional observation ${index + 1}; no real incident or client.`,
+      category: index % 2 === 0 ? "suspicion" : "intrusion",
+      severity: index === 0 ? "critique" : "modere",
+      status:
+        index < 21 ? "ouvert" : ["en_cours", "resolu", "ferme"][index - 21],
+      occurred_at: now,
+      created_at: now,
+      updated_at: now,
+    });
+  }
+  const report = reportRows.find((row) => row.id === id(301));
+  const path = `${report.id}/fixture-staff-photo.png`;
+  objects.set(path, {
+    type: "image/png",
+    bytes: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  photoRows.push({
+    id: id(401),
+    report_id: report.id,
+    storage_path: path,
+    uploaded_by: report.agent_id,
+    created_at: report.created_at,
   });
 }
 
@@ -361,6 +587,7 @@ async function reportTable(request, url, user) {
     });
     if (!sessionsReply.ok) return failure("XX000", 500);
     const sessions = await sessionsReply.json();
+    for (const session of sessions) staffSessions.set(session.id, session);
     const now = new Date().toISOString();
     const row = {
       id: randomUUID(),
@@ -392,8 +619,17 @@ async function reportTable(request, url, user) {
     )
       return failure("42501");
     const selected = selectRows(reportRows, url);
+    const next = { ouvert: "en_cours", en_cours: "resolu", resolu: "ferme" };
+    if (
+      selected.some(
+        (row) =>
+          input.status !== row.status && input.status !== next[row.status],
+      )
+    )
+      return failure("23514", 400);
     for (const row of selected)
       Object.assign(row, input, { updated_at: new Date().toISOString() });
+    calls.statusUpdates += selected.length;
     return representation(selected, request, url);
   }
   return failure("42501");
@@ -459,7 +695,9 @@ globalThis.fetch = async function incidentsFetch(input, init) {
   if (!url.hostname.endsWith(".supabase.co"))
     return inheritedFetch(input, init);
   const isStorage = url.pathname.startsWith("/storage/v1/");
-  const isRpc = url.pathname === ownReportsRpc;
+  const isRpc = [ownReportsRpc, staffReportsRpc, staffReportRpc].includes(
+    url.pathname,
+  );
   const isAssignmentJoin =
     url.pathname === "/rest/v1/assignments" &&
     url.searchParams.get("select")?.includes("site:sites!inner(");
@@ -473,12 +711,14 @@ globalThis.fetch = async function incidentsFetch(input, init) {
   if (!table && !isStorage && !isRpc && !isAssignmentJoin)
     return inheritedFetch(input, init);
   const request = new Request(input, init);
-  const key = `${request.method} ${table ?? (isRpc ? "rpc/read_own_incident_reports" : isAssignmentJoin ? "assignment_choices" : "storage")}`;
+  const key = `${request.method} ${table ?? (isRpc ? `rpc/${url.pathname.split("/").at(-1)}` : isAssignmentJoin ? "assignment_choices" : "storage")}`;
   calls.requests[key] = (calls.requests[key] ?? 0) + 1;
   const user = await identity(request, url);
   if (!user) return failure("42501", 401);
   try {
-    if (isRpc) return await ownReports(request, user);
+    if (url.pathname === ownReportsRpc) return await ownReports(request, user);
+    if (url.pathname === staffReportsRpc || url.pathname === staffReportRpc)
+      return await staffReports(request, user, url.pathname === staffReportRpc);
     if (isAssignmentJoin)
       return request.method === "GET"
         ? await assignmentChoices(request, url, user)
@@ -516,6 +756,7 @@ function snapshot() {
       type: image.type,
     })),
     calls: structuredClone(calls),
+    workSessions: structuredClone([...staffSessions.values()]),
   };
 }
 
@@ -560,9 +801,13 @@ function control(request, response) {
         photoRows.length = 0;
         objects.clear();
         siteNames.clear();
+        siteDetails.clear();
+        staffSessions.clear();
+        staffDemoSeeded = false;
         calls = newCalls();
       }
       if (input.mode !== undefined) mode = input.mode;
+      if (mode === "staff_demo") seedStaffDemo();
       respond(response, 200, snapshot());
     } catch {
       respond(response, 400, { error: "Invalid fixture control payload" });

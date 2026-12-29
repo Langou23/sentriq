@@ -429,7 +429,7 @@ select pg_temp.assert_true(
   'an active admin reads all fixture incidents and photo metadata'
 );
 select pg_temp.assert_affected(
-  'update public.incident_reports set status = ''ferme'' where id = pg_temp.fixture_id(302)',
+  'update public.incident_reports set status = ''en_cours'' where id = pg_temp.fixture_id(302)',
   1, 'an active admin can change the status of another report'
 );
 select pg_temp.expect_sqlstate(

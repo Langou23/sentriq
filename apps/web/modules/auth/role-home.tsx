@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AuthPageLoading } from "./page-loading";
 import { requireProfile } from "./server";
 import { SignOutButton } from "./sign-out-button";
@@ -18,7 +18,13 @@ const pageTitles: Record<UserRole, AuthMessage> = {
   admin: { fr: "Administration", en: "Administration" },
 };
 
-async function RoleHomeContent({ role }: { role: UserRole }) {
+async function RoleHomeContent({
+  role,
+  children,
+}: {
+  role: UserRole;
+  children?: ReactNode;
+}) {
   const profile = await requireProfile(role);
   const name =
     [profile.firstName?.trim(), profile.lastName?.trim()]
@@ -78,6 +84,7 @@ async function RoleHomeContent({ role }: { role: UserRole }) {
             Your workspace is being prepared.
           </span>
         </p>
+        {children}
         <SignOutButton />
       </section>
     </main>
@@ -85,10 +92,16 @@ async function RoleHomeContent({ role }: { role: UserRole }) {
 }
 
 // Public, server-rendered placeholder. No user data renders before the guard.
-export function RoleHome({ role }: { role: UserRole }) {
+export function RoleHome({
+  role,
+  children,
+}: {
+  role: UserRole;
+  children?: ReactNode;
+}) {
   return (
     <Suspense fallback={<AuthPageLoading />}>
-      <RoleHomeContent role={role} />
+      <RoleHomeContent role={role}>{children}</RoleHomeContent>
     </Suspense>
   );
 }
