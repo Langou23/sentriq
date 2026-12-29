@@ -3,11 +3,16 @@ import "server-only";
 import { Suspense } from "react";
 import { AuthPageLoading } from "@/modules/auth/page-loading";
 import { SignOutButton } from "@/modules/auth/sign-out-button";
+import { IncidentPanel } from "@/modules/incidents/incident-panel";
+import { getAgentIncidentWorkspace } from "@/modules/incidents/server";
 import { getAgentWorkspace } from "./server";
 import { TimeClock } from "./time-clock";
 
 async function AgentHomeContent() {
-  const { profile, result } = await getAgentWorkspace();
+  const [{ profile, result }, incidentResult] = await Promise.all([
+    getAgentWorkspace(),
+    getAgentIncidentWorkspace(),
+  ]);
   const name =
     [profile.firstName?.trim(), profile.lastName?.trim()]
       .filter(Boolean)
@@ -55,6 +60,7 @@ async function AgentHomeContent() {
           </dl>
         </header>
         <TimeClock result={result} />
+        <IncidentPanel result={incidentResult} />
         <footer>
           <SignOutButton />
         </footer>

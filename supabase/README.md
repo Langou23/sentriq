@@ -180,6 +180,21 @@ Pour vérifier les politiques, exécuter
 sur un **projet de test jetable** après la migration. Ce script annule toutes
 ses écritures et n'envoie aucun fichier au service Storage.
 
+### Historique personnel des incidents
+
+Après le modèle des incidents, exécuter une seule fois
+[`migrations/20261116023000_read_own_incident_reports.sql`](migrations/20261116023000_read_own_incident_reports.sql)
+dans **SQL Editor → New query**, rôle `postgres`, en copiant le fichier complet
+de `begin;` à `commit;`. Ne pas réexécuter les migrations déjà appliquées.
+
+Cette fonction sert l'historique de `/agent`, par pages de 20 rapports. Elle exige
+un agent actif et limite les résultats à `auth.uid()`. Elle conserve le nom d'un
+ancien site désactivé sans élargir les droits sur `sites`. Les photos sont
+représentées par leurs identifiants, sans chemin Storage ni URL signée. Les 15
+contrôles sont dans [`tests/incident_history_rls.sql`](tests/incident_history_rls.sql),
+à exécuter uniquement sur une base jetable. Cette documentation ne confirme pas
+l'application de la migration au projet hébergé.
+
 ### Sites de démonstration pour l'agent 100001
 
 Après les trois migrations, exécuter manuellement
@@ -371,6 +386,20 @@ To verify the policies, run
 [`tests/incident_reports_rls.sql`](tests/incident_reports_rls.sql) separately
 on a **disposable test project** after applying the migration. The script rolls
 back its writes and does not upload files to the Storage service.
+
+### Own incident history
+
+After the incident model, run
+[`migrations/20261116023000_read_own_incident_reports.sql`](migrations/20261116023000_read_own_incident_reports.sql)
+once in **SQL Editor → New query** as `postgres`, copying the entire file from
+`begin;` through `commit;`. Do not rerun migrations already applied.
+
+This function serves `/agent` history in pages of 20 reports. It requires an active
+agent and scopes results to `auth.uid()`. Historical inactive-site names remain
+available without widening `sites` access. Photos expose IDs only, without Storage
+paths or signed URLs. The 15 checks are in
+[`tests/incident_history_rls.sql`](tests/incident_history_rls.sql), for disposable
+databases only. This documentation does not confirm hosted migration application.
 
 ### Demo sites for agent 100001
 

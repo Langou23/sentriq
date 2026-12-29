@@ -11,6 +11,11 @@
 | `@/modules/timekeeping/server`     | Lecture protégée `getAgentWorkspace()` pour la page agent.                       |
 | `@/modules/timekeeping/agent-home` | Composant serveur public `AgentHome` utilisé par `/agent`.                       |
 
+`@/modules/timekeeping/site-choices` expose aussi `readActiveSiteChoices()` et
+`resolveActiveAssignmentSite()` aux modules qui ont besoin des affectations
+actives d'un agent vérifié. Les appels utilisent son client soumis à RLS et ne
+modifient aucune donnée de pointage.
+
 Les autres modules utilisent uniquement ces interfaces. `repository.ts`,
 `validation.ts`, `geo.ts` et `errors.ts` restent internes au module.
 
@@ -115,6 +120,11 @@ Les sessions fermées et les autres sites inactifs ne donnent pas cet accès.
 | `@/modules/timekeeping/actions`    | `checkIn(input)` and `checkOut(input)` Server Actions.   |
 | `@/modules/timekeeping/server`     | Protected `getAgentWorkspace()` read for the agent page. |
 | `@/modules/timekeeping/agent-home` | Public `AgentHome` Server Component used by `/agent`.    |
+
+`@/modules/timekeeping/site-choices` also exposes `readActiveSiteChoices()` and
+`resolveActiveAssignmentSite()` for modules needing a verified agent's active
+assignments. Callers use that agent's RLS-bound client; these functions never
+write timekeeping records.
 
 Other modules use only these interfaces. `repository.ts`, `validation.ts`,
 `geo.ts` and `errors.ts` remain internal to this module.
